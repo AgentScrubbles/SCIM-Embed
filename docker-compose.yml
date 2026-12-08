@@ -1,0 +1,16 @@
+services:
+  satisfactory-map:
+    build: .
+    container_name: satisfactory-map
+    ports:
+      - "8090:8090"
+    volumes:
+      - /mnt/10TBRaid/SteamLibrary/steamapps/compatdata/526870/pfx/drive_c/users/steamuser/AppData/Local/FactoryGame/Saved/SaveGames/76561198013804895:/savegames:ro
+      - ./snapshots:/snapshots
+    environment:
+      - PORT=8090
+      - SAVEGAME_LOCATION=/savegames
+      - SNAPSHOT_DIR=/snapshots
+      - ENABLE_SNAPSHOTS=true
+      - CHECK_INTERVAL_MS=120000
+    restart: unless-stopped

@@ -1,0 +1,73 @@
+import path from 'path';
+import fs from 'fs/promises';
+import { chromium } from 'playwright';
+import { findLatestSave } from './find-save.js';
+
+const SAVEGAME_LOCATION = process.env.SAVEGAME_LOCATION || '/savegames';
+const SNAPSHOT_DIR = process.env.SNAPSHOT_DIR || '/snapshots';
+const CHECK_INTERVAL_MS = parseInt(process.env.CHECK_INTERVAL_MS || '120000', 10);
+const PORT = parseInt(process.env.PORT || '8090', 10);
+const VIEWPORT_SIZE = parseInt(process.env.VIEWPORT_SIZE || '4096', 10);
+
+let lastSavePath = '';
+
+async function takeScreenshot() {
+  console.log('Taking screenshot...');
+  const browser = await chromium.launch({
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+  });
+
+  try {
+    const page = await browser.newPage({
+      viewport: { width: VIEWPORT_SIZE, height: VIEWPORT_SIZE },
+    });
+
+    await page.goto(`http://localhost:${PORT}`, { waitUntil: 'networkidle' });
+
+    // Wait for Leaflet tiles to load
+    await page.waitForSelector('.leaflet-tile-loaded', { timeout: 120000 });
+
+    // Wait for save data to parse and render on the map
+    // The loader hides when parsing is complete
+    await page.waitForFunction(() => {
+      const loader = document.querySelector('.loader') as HTMLElement | null;
+      return loader && loader.style.display === 'none';
+    }, { timeout: 300000 });
+
+    // Extra settle time for rendering
+    await page.waitForTimeout(5000);
+
+    await fs.mkdir(SNAPSHOT_DIR, { recursive: true });
+
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const outFile = path.join(SNAPSHOT_DIR, `map-${timestamp}.png`);
+    await page.screenshot({ path: outFile, fullPage: false });
+
+    // Update latest symlink
+    const latestPath = path.join(SNAPSHOT_DIR, 'latest.png');
+    try { await fs.unlink(latestPath); } catch { /* doesn't exist yet */ }
+    await fs.symlink(outFile, latestPath);
+
+    console.log(`Screenshot saved: ${outFile}`);
+  } finally {
+    await browser.close();
+  }
+}
+
+export async function startWatcher() {
+  console.log(`Watcher started: checking ${SAVEGAME_LOCATION} every ${CHECK_INTERVAL_MS / 1000}s`);
+
+  while (true) {
+    try {
+      const latest = await findLatestSave(SAVEGAME_LOCATION);
+      if (latest && latest !== lastSavePath) {
+        lastSavePath = latest;
+        console.log(`New save detected: ${path.basename(latest)}`);
+        await takeScreenshot();
+      }
+    } catch (err) {
+      console.error('Watcher error:', err);
+    }
+    await new Promise(r => setTimeout(r, CHECK_INTERVAL_MS));
+  }
+}

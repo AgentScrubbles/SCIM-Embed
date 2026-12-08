@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Satisfactory Map</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Leaflet fullscreen plugin (SCIM uses fullscreenControl: true) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.fullscreen@3.0.2/Control.FullScreen.css" />
+  <script src="https://unpkg.com/leaflet.fullscreen@3.0.2/Control.FullScreen.js"></script>
+
+  <!-- jQuery (SCIM uses $ extensively) -->
+  <script src="https://unpkg.com/jquery@3.7.1/dist/jquery.min.js"></script>
+
+  <!-- Bootstrap (SCIM uses modals/UI) -->
+  <link rel="stylesheet" href="https://unpkg.com/bootstrap@4.6.2/dist/css/bootstrap.min.css" />
+  <script src="https://unpkg.com/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- iro.js (color picker used by SCIM) -->
+  <script src="https://unpkg.com/@jaames/iro@5.5.2/dist/iro.min.js"></script>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1a2e; }
+
+    #leafletMap {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      top: 0; left: 0;
+      z-index: 1;
+    }
+
+    #dropSaveGame {
+      display: none;
+    }
+
+    .loader {
+      display: none;
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(26, 26, 46, 0.9);
+      z-index: 9999;
+      color: white;
+      text-align: center;
+      padding-top: 40vh;
+    }
+    .loader h6 { font-size: 1.5em; }
+    .loader .tips { margin-top: 20px; }
+    .loader .tips .speech-bubble em { font-style: normal; }
+
+    #saveGameLoader { display: none; }
+    #loaderProgressBar { display: none; }
+    #downloadSaveGameModalButton { display: none; }
+    #resetPreviousCollected { display: none; }
+
+    /* SCIM sidebar styling */
+    .leaflet-control-layers {
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <!-- Map container -->
+  <div id="leafletMap"></div>
+
+  <!-- Drop zone (hidden, but SCIM expects it) -->
+  <div id="dropSaveGame">
+    <input type="file" id="saveGameFileInput" accept=".sav" />
+    <small></small>
+  </div>
+
+  <!-- Loader overlay -->
+  <div class="loader">
+    <h6>Loading...</h6>
+    <div class="tips"><div class="speech-bubble"><em></em></div></div>
+    <div id="loaderProgressBar">
+      <div class="progress">
+        <div class="progress-bar" role="progressbar" style="width: 0%"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="saveGameLoader"></div>
+  <button id="downloadSaveGameModalButton" style="display:none"></button>
+  <div id="resetPreviousCollected" style="display:none"></div>
+
+  <!-- Global shims for classes SCIM expects but doesn't bundle -->
+  <script>
+    // Collectables tracker (hard drives, schematics) — same interface
+    class HardDrives {
+      constructor(options) { this.collected = {}; this.allMarkers = []; }
+      getLocaleStorage() { try { return window.localStorage; } catch { return null; } }
+      setCollectedHardDrives(markers) { this.allMarkers = markers || []; }
+      getCollectedHardDrives() { return this.collected; }
+      isCollected(pathName) { return !!this.collected[pathName]; }
+      setCollected(pathName) { this.collected[pathName] = true; }
+      resetCollected() { this.collected = {}; }
+    }
+
+    class Schematics {
+      constructor(options) { this.collected = {}; }
+      getLocaleStorage() { try { return window.localStorage; } catch { return null; } }
+      isCollected(pathName) { return !!this.collected[pathName]; }
+      setCollected(pathName) { this.collected[pathName] = true; }
+      addCollected(pathName) { this.collected[pathName] = true; }
+      resetCollected() { this.collected = {}; }
+    }
+
+    // Leaflet heatmap plugin stub (optional visualization, not critical)
+    class HeatmapOverlay {
+      constructor(options) { this.options = options; this._data = []; }
+      addTo(map) { return this; }
+      setData(data) { this._data = data; }
+      getData() { return this._data; }
+      removeFrom(map) { return this; }
+    }
+  </script>
+
+  <!-- SCIM bundle -->
+  <script src="/build/SCIM.js"></script>
+  <script>
+    // Override worker paths to match our serving structure
+    window.SCIM.saveParserReadWorker = '/build/Worker/SaveParser/Read.js';
+    window.SCIM.saveParserWriteWorker = '/build/Worker/SaveParser/Write.js';
+
+    // Auto-load latest save from our server
+    window.SCIM.start('/saves/latest.sav');
+  </script>
+</body>
+</html>
