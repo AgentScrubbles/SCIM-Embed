@@ -187,6 +187,9 @@
     window.SCIM.skipFauna = true;
     window.SCIM.defaultLayers = []; // No static layers active by default
 
+    // Default to zoom 4 (full map overview) instead of zoom 7 (player closeup)
+    window.SCIM.defaultZoom = 4;
+
     // Auto-load latest save from our server
     window.SCIM.start('/saves/latest.sav');
 
