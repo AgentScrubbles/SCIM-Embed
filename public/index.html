@@ -20,6 +20,10 @@
   <link rel="stylesheet" href="https://unpkg.com/bootstrap@4.6.2/dist/css/bootstrap.min.css" />
   <script src="https://unpkg.com/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
 
+  <!-- Bootstrap Select (SCIM modal dropdowns) -->
+  <link rel="stylesheet" href="https://unpkg.com/bootstrap-select@1.13.18/dist/css/bootstrap-select.min.css" />
+  <script src="https://unpkg.com/bootstrap-select@1.13.18/dist/js/bootstrap-select.min.js"></script>
+
   <!-- iro.js (color picker used by SCIM) -->
   <script src="https://unpkg.com/@jaames/iro@5.5.2/dist/iro.min.js"></script>
 
@@ -129,6 +133,29 @@
     // Override worker paths to match our serving structure
     window.SCIM.saveParserReadWorker = '/build/Worker/SaveParser/Read.js';
     window.SCIM.saveParserWriteWorker = '/build/Worker/SaveParser/Write.js';
+
+    // Lite mode: low quality models, no radioactivity/fog/patterns, skip detailedModels.json
+    window.SCIM.liteMode = true;
+    // Skip lightweight objects (foundations/walls/walkways) in save parser — massive memory savings
+    window.SCIM.skipLightweightObjects = true;
+
+    // Skip expensive static markers for embedded/iframe use
+    // Partial matches against layerId — 'iron' matches ironPure, ironNormal, ironImpure, etc.
+    window.SCIM.skipLayers = [
+      // Ore/resource nodes + wells
+      'iron', 'copper', 'limestone', 'caterium', 'coal', 'oil', 'sulfur', 'uranium', 'bauxite', 'quartz', 'sam',
+      'nitrogen', 'waterWell', 'geyser', 'unknown',
+      // Collectibles + drop pods
+      'hardDrives', 'crashDebris', 'mercerSpheres', 'somersloops',
+      'greenSlugs', 'yellowSlugs', 'purpleSlugs',
+      // Flora/food/destructibles
+      'paleBerry', 'baconAgaric', 'berylNut',
+      'sporeFlowers', 'pillars', 'smallRocks', 'largeRocks',
+      // Misc
+      'spawn', 'mantas',
+    ];
+    window.SCIM.skipFauna = true;
+    window.SCIM.defaultLayers = []; // No static layers active by default
 
     // Auto-load latest save from our server
     window.SCIM.start('/saves/latest.sav');

@@ -54,17 +54,41 @@ Mount your saves directory in `docker-compose.yml`. Default points to the Steam 
 | `ASSETS_DIR` | `assets` | Path to local static assets |
 | `VIEWPORT_SIZE` | `4096` | Screenshot viewport dimensions |
 
+## Lite Mode (Iframe Embedding)
+
+The map runs in **lite mode** by default, optimized for embedding as an iframe with large save files (500K+ objects). Configured via `window.SCIM.*` flags in `public/index.html`:
+
+**Performance optimizations:**
+- `liteMode` — low quality models (squares), no radioactivity/fog of war/patterns, skips detailedModels.json
+- `skipLightweightObjects` — skips foundations/walls/walkways/roofs/beams in the save parser (biggest memory savings — these are 60%+ of objects in large saves)
+
+**Skipped map layers** (`skipLayers`):
+- All ore/resource nodes and wells
+- Collectibles: hard drives, mercer spheres, somersloops, power slugs
+- Flora: berries, nuts, mushrooms, spore flowers, gas pillars, rocks
+- Drop pods, creature spawns, flying mantas
+
+**Skipped save objects:**
+- `skipFauna` — creatures, creature spawners, dropped animal parts
+- Loot/death crates
+- World benefit collectables (bushes, slugs, drop pods from save data)
+
+All flags are in `index.html` and can be toggled individually.
+
 ## SCIM Patches
 
 The SCIM source requires these modifications to run self-hosted:
 
 - **`Modal/Player/Equipments.js`**: Stub for missing file (WIP feature in upstream)
 - **`webpack.config.js`**: Remove Sentry plugin (no auth token needed)
-- **`GameMap.js`**: `.png` → `.webp` tile extension (CDN switched formats)
+- **`GameMap.js`**: `.png` → `.webp` tile extension (CDN switched formats); `skipLayers` support to skip static marker creation; configurable `defaultLayers`
 - **`SCIM.js`**: All URLs rewritten to local `/assets/` paths, version check disabled, analytics disabled
 - **`SubSystem/Statistics.js`**, **`SubSystem/GameState.js`**: Guard analytics POST calls
-- **`BaseLayout.js`**, **`GameMap.js`**, **`Modal/Schematics.js`**: Hardcoded CDN URLs → `/assets/`
-- **`index.html`**: Global shims for `HardDrives`, `Schematics`, `HeatmapOverlay` classes
+- **`BaseLayout.js`**: CDN URLs → `/assets/`; lite mode (low quality, no radioactivity/fog/patterns, skip detailedModels.json); skip fauna/creature spawners/animal parts/loot crates/collectables
+- **`GameMap.js`**, **`Modal/Schematics.js`**: Hardcoded CDN URLs → `/assets/`
+- **`SaveParser/Read.js`**: `skipLightweightObjects` flag to read-but-discard foundations/walls/walkways during binary parsing
+- **`SaveParser.js`**: Pass `skipLightweightObjects` flag to Web Worker
+- **`index.html`**: Global shims for `HardDrives`, `Schematics`, `HeatmapOverlay` classes; bootstrap-select dependency; lite mode configuration
 
 ## Architecture
 
