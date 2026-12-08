@@ -1,5 +1,6 @@
 import path from 'path';
 import fs from 'fs/promises';
+import { EventEmitter } from 'events';
 import { chromium } from 'playwright';
 import { findLatestSave } from './find-save.js';
 
@@ -10,6 +11,7 @@ const PORT = parseInt(process.env.PORT || '8090', 10);
 const VIEWPORT_SIZE = parseInt(process.env.VIEWPORT_SIZE || '4096', 10);
 
 let lastSavePath = '';
+let lastSaveMtime = 0;
 
 async function takeScreenshot() {
   console.log('Taking screenshot...');
@@ -54,16 +56,30 @@ async function takeScreenshot() {
   }
 }
 
-export async function startWatcher() {
+export async function startWatcher(emitter: EventEmitter, enableSnapshots: boolean) {
   console.log(`Watcher started: checking ${SAVEGAME_LOCATION} every ${CHECK_INTERVAL_MS / 1000}s`);
+  if (!enableSnapshots) {
+    console.log('Snapshots disabled (ENABLE_SNAPSHOTS=false)');
+  }
 
   while (true) {
     try {
       const latest = await findLatestSave(SAVEGAME_LOCATION);
-      if (latest && latest !== lastSavePath) {
-        lastSavePath = latest;
-        console.log(`New save detected: ${path.basename(latest)}`);
-        await takeScreenshot();
+      if (latest) {
+        const stat = await fs.stat(latest);
+        if (latest !== lastSavePath || stat.mtimeMs !== lastSaveMtime) {
+          lastSavePath = latest;
+          lastSaveMtime = stat.mtimeMs;
+          const filename = path.basename(latest);
+          console.log(`New save detected: ${filename}`);
+
+          // Notify SSE clients before taking screenshot
+          emitter.emit('saveChange', { mtime: stat.mtimeMs, filename });
+
+          if (enableSnapshots) {
+            takeScreenshot().catch(err => console.error('Screenshot error:', err));
+          }
+        }
       }
     } catch (err) {
       console.error('Watcher error:', err);

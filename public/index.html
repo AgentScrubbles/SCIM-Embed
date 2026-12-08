@@ -68,6 +68,28 @@
       max-height: 90vh;
       overflow-y: auto;
     }
+
+    /* Hot reload toast */
+    #hotReloadToast {
+      position: fixed; bottom: 20px; right: 20px;
+      background: rgba(40, 120, 180, 0.92);
+      border-radius: 8px; padding: 12px 16px;
+      color: white; font-size: 0.85em;
+      z-index: 10000; display: none;
+      min-width: 200px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    #hotReloadToast.visible { display: block; }
+    .hot-reload-progress {
+      height: 4px; background: rgba(255,255,255,0.2);
+      border-radius: 2px; margin-top: 8px; overflow: hidden;
+    }
+    .hot-reload-progress-bar {
+      height: 100%; width: 0%; background: white;
+      border-radius: 2px; transition: width 0.3s;
+    }
+
+    /* Suppress SCIM's full-screen loader during hot reloads */
+    .loader.hot-reload-active { display: none !important; }
   </style>
 </head>
 <body>
@@ -78,6 +100,14 @@
   <div id="dropSaveGame">
     <input type="file" id="saveGameFileInput" accept=".sav" />
     <small></small>
+  </div>
+
+  <!-- Hot reload toast -->
+  <div id="hotReloadToast">
+    <span>Loading latest save...</span>
+    <div class="hot-reload-progress">
+      <div class="hot-reload-progress-bar"></div>
+    </div>
   </div>
 
   <!-- Loader overlay -->
@@ -159,6 +189,98 @@
 
     // Auto-load latest save from our server
     window.SCIM.start('/saves/latest.sav');
+
+    // Hot reload via SSE
+    (function() {
+      var isReloading = false;
+      var currentSaveMtime = null;
+      var savedView = null;
+      var origMapMethods = null;
+      var reloadWatchdog = null;
+      var initialLoadDone = false;
+
+      var es = new EventSource('/api/watch');
+      es.onmessage = function(event) {
+        var data = JSON.parse(event.data);
+        if (!initialLoadDone || data.mtime === currentSaveMtime || isReloading) return;
+        currentSaveMtime = data.mtime;
+        hotReload();
+      };
+
+      function hotReload() {
+        isReloading = true;
+        var map = window.SCIM.map.leafletMap;
+        savedView = { center: map.getCenter(), zoom: map.getZoom() };
+
+        document.getElementById('hotReloadToast').classList.add('visible');
+        document.querySelector('.loader').classList.add('hot-reload-active');
+
+        // Suppress fitBounds/setView for the entire reload to preserve map position
+        origMapMethods = { fitBounds: map.fitBounds, setView: map.setView };
+        map.fitBounds = function() { return map; };
+        map.setView = function() { return map; };
+
+        // Watchdog: if hideLoader doesn't fire within 90s, force recovery
+        reloadWatchdog = setTimeout(function() {
+          if (isReloading) {
+            console.error('[HotReload] watchdog timeout — forcing recovery');
+            finishReload();
+          }
+        }, 90000);
+
+        fetch('/saves/latest.sav')
+          .then(function(r) { return r.blob(); })
+          .then(function(blob) {
+            blob.name = 'latest.sav';
+            window.SCIM.processSaveGameFile(blob);
+          })
+          .catch(function(err) {
+            console.error('Hot reload failed:', err);
+            finishReload();
+          });
+      }
+
+      function finishReload() {
+        if (reloadWatchdog) { clearTimeout(reloadWatchdog); reloadWatchdog = null; }
+        var map = window.SCIM.map.leafletMap;
+        if (origMapMethods) {
+          map.fitBounds = origMapMethods.fitBounds;
+          map.setView = origMapMethods.setView;
+          origMapMethods = null;
+        }
+        if (savedView) {
+          map.setView(savedView.center, savedView.zoom, { animate: false });
+          savedView = null;
+        }
+        isReloading = false;
+        document.querySelector('.loader').classList.remove('hot-reload-active');
+        document.getElementById('hotReloadToast').classList.remove('visible');
+        document.querySelector('.hot-reload-progress-bar').style.width = '0%';
+      }
+
+      // Mirror SCIM's internal progress bar to our toast
+      var scimProgress = document.querySelector('#loaderProgressBar .progress-bar');
+      if (scimProgress) {
+        new MutationObserver(function() {
+          if (!isReloading) return;
+          document.querySelector('.hot-reload-progress-bar').style.width = scimProgress.style.width;
+        }).observe(scimProgress, { attributes: true, attributeFilter: ['style'] });
+      }
+
+      // Monkey-patch hideLoader for initial load gate + hot reload completion
+      var origHideLoader = window.SCIM.hideLoader.bind(window.SCIM);
+      window.SCIM.hideLoader = function() {
+        origHideLoader();
+        if (!initialLoadDone) {
+          initialLoadDone = true;
+          return;
+        }
+        if (isReloading) {
+          document.querySelector('.hot-reload-progress-bar').style.width = '100%';
+          setTimeout(finishReload, 1500);
+        }
+      };
+    })();
   </script>
 </body>
 </html>
