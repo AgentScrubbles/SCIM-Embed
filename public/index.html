@@ -168,6 +168,8 @@
     window.SCIM.liteMode = true;
     // Skip lightweight objects (foundations/walls/walkways) in save parser — massive memory savings
     window.SCIM.skipLightweightObjects = true;
+    // Cover mode: fit entire map to viewport instead of focusing on player
+    window.SCIM.coverMode = true;
 
     // Skip expensive static markers for embedded/iframe use
     // Partial matches against layerId — 'iron' matches ironPure, ironNormal, ironImpure, etc.
@@ -187,9 +189,12 @@
     window.SCIM.skipFauna = true;
     window.SCIM.defaultLayers = []; // No static layers active by default
 
-    // Set default map view if no hash present (zoom 4, centered on map)
+    // Override SCIM's default player-focus zoom (7) with a wider view
+    window.SCIM.defaultZoom = 3.5;
+
+    // Set default map view if no hash present
     if (!window.location.hash || window.location.hash === '#') {
-      history.replaceState(null, '', '#4;47372;88806');
+      history.replaceState(null, '', '#3.5;37822;-1863');
     }
 
     // Auto-load latest save from our server

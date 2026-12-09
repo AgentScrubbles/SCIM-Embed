@@ -24,31 +24,33 @@ async function takeScreenshot() {
       viewport: { width: VIEWPORT_SIZE, height: VIEWPORT_SIZE },
     });
 
-    await page.goto(`http://localhost:${PORT}`, { waitUntil: 'networkidle' });
+    await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
 
     // Wait for Leaflet tiles to load
     await page.waitForSelector('.leaflet-tile-loaded', { timeout: 120000 });
 
     // Wait for save data to parse and render on the map
-    // The loader hides when parsing is complete
     await page.waitForFunction(() => {
       const loader = document.querySelector('.loader') as HTMLElement | null;
       return loader && loader.style.display === 'none';
     }, { timeout: 300000 });
 
-    // Extra settle time for rendering
+    // Re-fit bounds to fill the full 4096 viewport with no padding
+    await page.evaluate(() => {
+      const map = (window as any).SCIM?.baseLayout?.satisfactoryMap?.leafletMap;
+      const sm = (window as any).SCIM?.baseLayout?.satisfactoryMap;
+      if (map && sm) {
+        map.invalidateSize();
+        const bounds = sm.getBounds();
+        const fitZoom = map.getBoundsZoom(bounds, false);
+        map.setView(bounds.getCenter(), fitZoom + 0.6, { animate: false });
+      }
+    });
     await page.waitForTimeout(5000);
 
-    await fs.mkdir(SNAPSHOT_DIR, { recursive: true });
-
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const outFile = path.join(SNAPSHOT_DIR, `map-${timestamp}.png`);
+    const outFile = path.join(SNAPSHOT_DIR, `map-${timestamp}Z.png`);
     await page.screenshot({ path: outFile, fullPage: false });
-
-    // Update latest symlink
-    const latestPath = path.join(SNAPSHOT_DIR, 'latest.png');
-    try { await fs.unlink(latestPath); } catch { /* doesn't exist yet */ }
-    await fs.symlink(outFile, latestPath);
 
     console.log(`Screenshot saved: ${outFile}`);
   } finally {
