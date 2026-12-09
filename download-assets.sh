@@ -1,7 +1,7 @@
 #!/bin/bash
 # Downloads all static assets from satisfactory-calculator.com for local serving.
 # Run once after cloning, or when the game updates.
-set -euo pipefail
+set -uo pipefail
 
 ASSETS_DIR="${1:-assets}"
 REFERER="https://satisfactory-calculator.com/en/interactive-map"
@@ -40,18 +40,19 @@ curl -sL "https://static.satisfactory-calculator.com/js/InteractiveMap/img/gener
 
 # --- Icon images from JSON data ---
 echo "Extracting and downloading icon images..."
-grep -oP 'https?:\\/\\/static\.satisfactory-calculator\.com[^"]+' \
+# URLs have been rewritten to /assets/ paths — extract and reconstruct original URLs
+grep -oE '/assets/[^"?]+' \
   "${ASSETS_DIR}/data/map-data.json" "${ASSETS_DIR}/data/game-data.json" 2>/dev/null | \
-  sed 's/^[^:]*://; s/\\//g; s/\?.*$//' | sort -u | while read -r url; do
-    # URLs are already rewritten to /assets/ — reconstruct the original
+  sort -u > /tmp/asset-urls.txt
+count=0
+while read -r url; do
     orig="https://static.satisfactory-calculator.com/${url#/assets/}"
     path="${url#/assets/}"
     mkdir -p "${ASSETS_DIR}/$(dirname "${path}")"
-    curl -sL "${orig}" -o "${ASSETS_DIR}/${path}" &
-    [ "$(jobs -r | wc -l)" -ge 20 ] && wait -n
-done
-# Also download from the original JSON (before rewrite might not have caught all)
-# Re-extract from the already-rewritten files for local path mapping
+    curl -sfL "${orig}" -o "${ASSETS_DIR}/${path}" &
+    count=$((count + 1))
+    if [ "$count" -ge 20 ]; then wait; count=0; fi
+done < /tmp/asset-urls.txt
 wait
 echo "Icons done."
 

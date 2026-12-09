@@ -187,8 +187,10 @@
     window.SCIM.skipFauna = true;
     window.SCIM.defaultLayers = []; // No static layers active by default
 
-    // Default to zoom 4 (full map overview) instead of zoom 7 (player closeup)
-    window.SCIM.defaultZoom = 4;
+    // Set default map view if no hash present (zoom 4, centered on map)
+    if (!window.location.hash || window.location.hash === '#') {
+      history.replaceState(null, '', '#4;47372;88806');
+    }
 
     // Auto-load latest save from our server
     window.SCIM.start('/saves/latest.sav');
